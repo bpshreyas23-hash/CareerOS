@@ -1,0 +1,6 @@
+{
+  "name": "CareerOS",
+  "description": "Structured career roadmap, skill-gap analyzer, project planner, and AI career agent for first-year B.Tech Computer Science students.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
