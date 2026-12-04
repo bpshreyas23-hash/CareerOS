@@ -6,7 +6,9 @@ import {
   Clock,
   RefreshCw,
 } from 'lucide-react';
+import {summarizeStudyDuration} from '../utils/careerState';
 import type {SkillGapData, StudySession, TabId} from '../types';
+import {EmptyRoadmapCard} from './EmptyRoadmapCard';
 
 interface SkillPlanViewProps {
   targetRole: string;
@@ -50,40 +52,23 @@ export function SkillPlanView({
 
   if (!skillGap) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center max-w-2xl mx-auto">
-        <h2 className="font-display text-xl font-bold text-slate-900">
-          No skill-gap roadmap generated yet
-        </h2>
-        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-          Save your profile to diagnose what you already know versus what to learn
-          next for <strong className="font-medium text-slate-900">{targetRole}</strong>,
-          or load the 1st-year sample student to inspect a complete plan immediately.
-        </p>
-        <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={onGenerateRoadmap}
-            className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            Generate Skill Plan with Gemini
-          </button>
-          <button
-            type="button"
-            onClick={onLoadSample}
-            className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] text-sm font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            Load Sample 1st-Year CSE Student
-          </button>
-        </div>
-      </div>
+      <EmptyRoadmapCard
+        title="No skill-gap roadmap generated yet"
+        description={
+          <>
+            Save your profile to diagnose what you already know versus what to learn
+            next for <strong className="font-medium text-slate-900">{targetRole}</strong>,
+            or load the 1st-year sample student to inspect a complete plan immediately.
+          </>
+        }
+        primaryLabel="Generate Skill Plan with Gemini"
+        onPrimaryAction={onGenerateRoadmap}
+        onLoadSample={onLoadSample}
+      />
     );
   }
 
-  const totalStudyMinutes = weeklyStudyPlan.reduce(
-    (sum, s) => sum + s.estimatedMinutes,
-    0
-  );
-  const totalStudyHours = (totalStudyMinutes / 60).toFixed(1);
+  const {formattedHours: totalStudyHours} = summarizeStudyDuration(weeklyStudyPlan);
   const completedCount = weeklyStudyPlan.filter((s) =>
     completedStudyIds.includes(s.id)
   ).length;

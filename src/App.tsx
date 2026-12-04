@@ -5,36 +5,27 @@ import {ProfileSetupView} from './components/ProfileSetupView';
 import {ProjectsView} from './components/ProjectsView';
 import {SkillPlanView} from './components/SkillPlanView';
 import {TopNav} from './components/TopNav';
-import {EMPTY_STATE, SAMPLE_STUDENT_STATE} from './data/sampleStudent';
 import type {
-  ActionItem,
   CareerOSState,
   ChatMessage,
   ProjectIdea,
   StudentProfile,
   TabId,
 } from './types';
-
-const STORAGE_KEY = 'careeros_state_v1';
-
-function loadSavedState(): CareerOSState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_STATE;
-    const parsed = JSON.parse(raw) as Partial<CareerOSState>;
-    if (!parsed.profile) return EMPTY_STATE;
-    return {
-      ...EMPTY_STATE,
-      ...parsed,
-      profile: {
-        ...EMPTY_STATE.profile,
-        ...parsed.profile,
-      },
-    };
-  } catch {
-    return EMPTY_STATE;
-  }
-}
+import {
+  applyAgentChatResponse,
+  applyRoadmapResponse,
+  createCustomActionItem,
+  createSampleStudentState,
+  getActiveProject,
+  loadSavedState,
+  requestAgentChat,
+  requestGenerateRoadmap,
+  saveCareerState,
+  toggleActionItemById,
+  toggleItemInList,
+  toggleProjectReadmeCheck,
+} from './utils/careerState';
 
 export default function App() {
   const [state, setState] = useState<CareerOSState>(() => loadSavedState());
@@ -46,26 +37,16 @@ export default function App() {
   const [justUpdatedPlan, setJustUpdatedPlan] = useState(false);
   const [sampleNotice, setSampleNotice] = useState(false);
 
+  // Auto-save profile, study progress, selected project, and weekly tasks locally.
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
-    }
+    saveCareerState(state);
   }, [state]);
 
-  const selectedProject =
-    state.projects.find((p) => p.id === state.selectedProjectId) ||
-    state.projects[0] ||
-    null;
-
+  const selectedProject = getActiveProject(state.projects, state.selectedProjectId);
   const hasRoadmap = Boolean(state.skillGap && state.projects.length > 0);
 
   const handleLoadSample = () => {
-    const freshCopy: CareerOSState = JSON.parse(
-      JSON.stringify(SAMPLE_STUDENT_STATE)
-    );
-    setState(freshCopy);
+    setState(createSampleStudentState());
     setRoadmapError(null);
     setChatError(null);
     setJustUpdatedPlan(false);
@@ -83,49 +64,8 @@ export default function App() {
     setSampleNotice(false);
 
     try {
-      const response = await fetch('/api/roadmap/generate', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({profile: state.profile}),
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          data?.error || 'Could not generate roadmap. Please try again.'
-        );
-      }
-
-      const generatedProjects: ProjectIdea[] = Array.isArray(data.projects)
-        ? data.projects
-        : [];
-      const firstProject = generatedProjects[0] || null;
-
-      const welcomeMessage: ChatMessage = {
-        id: `msg-${Date.now()}`,
-        role: 'assistant',
-        content: `Generated your ${state.profile.semester} roadmap for ${state.profile.targetRole} (${state.profile.weeklyHours} hrs/week). ${
-          firstProject
-            ? `Your active focus project is "${firstProject.title}". `
-            : ''
-        }Ask me what to do today, or let me know if you want a 7-day sprint or smaller scope.`,
-      };
-
-      setState((prev) => ({
-        ...prev,
-        skillGap: data.skillGap,
-        weeklyStudyPlan: Array.isArray(data.weeklyStudyPlan)
-          ? data.weeklyStudyPlan
-          : [],
-        projects: generatedProjects,
-        selectedProjectId: firstProject ? firstProject.id : null,
-        actionPlan: Array.isArray(data.actionItems) ? data.actionItems : [],
-        completedStudyIds: [],
-        readmeChecked: {},
-        messages: [welcomeMessage],
-        lastGeneratedAt: new Date().toISOString(),
-      }));
-
+      const data = await requestGenerateRoadmap(state.profile);
+      setState((prev) => applyRoadmapResponse(prev, data));
       setActiveTab('skills');
     } catch (err) {
       setRoadmapError(
@@ -137,15 +77,10 @@ export default function App() {
   };
 
   const handleToggleStudySession = (id: string) => {
-    setState((prev) => {
-      const exists = prev.completedStudyIds.includes(id);
-      return {
-        ...prev,
-        completedStudyIds: exists
-          ? prev.completedStudyIds.filter((item) => item !== id)
-          : [...prev.completedStudyIds, id],
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      completedStudyIds: toggleItemInList(prev.completedStudyIds, id),
+    }));
   };
 
   const handleSelectProject = (id: string) => {
@@ -153,18 +88,10 @@ export default function App() {
   };
 
   const handleToggleReadmeItem = (projectId: string, index: number) => {
-    setState((prev) => {
-      const existing = prev.readmeChecked[projectId] || [];
-      const next = [...existing];
-      next[index] = !next[index];
-      return {
-        ...prev,
-        readmeChecked: {
-          ...prev.readmeChecked,
-          [projectId]: next,
-        },
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      readmeChecked: toggleProjectReadmeCheck(prev.readmeChecked, projectId, index),
+    }));
   };
 
   const handleSendAgentMessage = async (text: string) => {
@@ -181,47 +108,23 @@ export default function App() {
     setJustUpdatedPlan(false);
 
     try {
-      const response = await fetch('/api/agent/chat', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          profile: state.profile,
-          skillGap: state.skillGap,
-          projects: state.projects,
-          selectedProjectId: state.selectedProjectId,
-          actionPlan: state.actionPlan,
-          messages: nextMessages,
-          userMessage: text,
-        }),
+      const data = await requestAgentChat({
+        profile: state.profile,
+        skillGap: state.skillGap,
+        projects: state.projects,
+        selectedProjectId: state.selectedProjectId,
+        actionPlan: state.actionPlan,
+        messages: nextMessages,
+        userMessage: text,
       });
 
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          data?.error || 'Career Agent failed to respond. Please try again.'
-        );
-      }
+      const {nextState, didUpdatePlan} = applyAgentChatResponse(
+        {...state, messages: nextMessages},
+        data
+      );
+      setState(nextState);
 
-      const assistantMsg: ChatMessage = {
-        id: `assistant-${Date.now()}`,
-        role: 'assistant',
-        content: data.reply || 'Here is your updated plan.',
-        planUpdated: Boolean(data.planUpdated),
-        projectNote: data.projectNote || undefined,
-      };
-
-      const updatedPlan: ActionItem[] | undefined =
-        data.planUpdated && Array.isArray(data.updatedActionPlan)
-          ? data.updatedActionPlan
-          : undefined;
-
-      setState((prev) => ({
-        ...prev,
-        messages: [...prev.messages, assistantMsg],
-        actionPlan: updatedPlan ?? prev.actionPlan,
-      }));
-
-      if (updatedPlan) {
+      if (didUpdatePlan) {
         setJustUpdatedPlan(true);
         setTimeout(() => setJustUpdatedPlan(false), 4000);
       }
@@ -245,23 +148,14 @@ export default function App() {
   const handleToggleActionItem = (id: string) => {
     setState((prev) => ({
       ...prev,
-      actionPlan: prev.actionPlan.map((item) =>
-        item.id === id ? {...item, completed: !item.completed} : item
-      ),
+      actionPlan: toggleActionItemById(prev.actionPlan, id),
     }));
   };
 
   const handleAddActionItem = (title: string) => {
-    const newItem: ActionItem = {
-      id: `custom-${Date.now()}`,
-      title,
-      category: 'Build',
-      estimatedTime: '45 mins',
-      completed: false,
-    };
     setState((prev) => ({
       ...prev,
-      actionPlan: [...prev.actionPlan, newItem],
+      actionPlan: [...prev.actionPlan, createCustomActionItem(title)],
     }));
   };
 
@@ -349,7 +243,6 @@ export default function App() {
             onGenerateRoadmap={handleGenerateRoadmap}
             onLoadSample={handleLoadSample}
             onAskAgentAboutProject={handleAskAgentAboutProject}
-            onNavigate={setActiveTab}
           />
         )}
 

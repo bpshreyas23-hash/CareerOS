@@ -5,7 +5,9 @@ import {
   RefreshCw,
   Square,
 } from 'lucide-react';
-import type {ProjectIdea, TabId} from '../types';
+import {getActiveProject} from '../utils/careerState';
+import type {ProjectIdea} from '../types';
+import {EmptyRoadmapCard} from './EmptyRoadmapCard';
 
 interface ProjectsViewProps {
   targetRole: string;
@@ -18,7 +20,6 @@ interface ProjectsViewProps {
   onGenerateRoadmap: () => void;
   onLoadSample: () => void;
   onAskAgentAboutProject: (project: ProjectIdea) => void;
-  onNavigate: (tab: TabId) => void;
 }
 
 export function ProjectsView({
@@ -51,37 +52,23 @@ export function ProjectsView({
 
   if (projects.length === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center max-w-2xl mx-auto">
-        <h2 className="font-display text-xl font-bold text-slate-900">
-          No mini-projects generated yet
-        </h2>
-        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-          Generate your roadmap to receive 3 concrete, weekend-sized projects tailored
-          to <strong className="font-medium text-slate-900">{targetRole}</strong>, or
-          load the sample student to inspect them immediately.
-        </p>
-        <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={onGenerateRoadmap}
-            className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            Generate Projects with Gemini
-          </button>
-          <button
-            type="button"
-            onClick={onLoadSample}
-            className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] text-sm font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            Load Sample 1st-Year CSE Student
-          </button>
-        </div>
-      </div>
+      <EmptyRoadmapCard
+        title="No mini-projects generated yet"
+        description={
+          <>
+            Generate your roadmap to receive 3 concrete, weekend-sized projects tailored
+            to <strong className="font-medium text-slate-900">{targetRole}</strong>, or
+            load the sample student to inspect them immediately.
+          </>
+        }
+        primaryLabel="Generate Projects with Gemini"
+        onPrimaryAction={onGenerateRoadmap}
+        onLoadSample={onLoadSample}
+      />
     );
   }
 
-  const activeProject =
-    projects.find((p) => p.id === selectedProjectId) || projects[0];
+  const activeProject = getActiveProject(projects, selectedProjectId)!;
   const checkedArray = readmeChecked[activeProject.id] || [];
 
   return (

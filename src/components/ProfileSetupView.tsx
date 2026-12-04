@@ -5,6 +5,7 @@ import {
   TARGET_ROLE_OPTIONS,
   TOOL_OPTIONS,
 } from '../data/sampleStudent';
+import {toggleProfileTool} from '../utils/careerState';
 import type {ComfortLevel, StudentProfile, TabId, TargetRole} from '../types';
 
 interface ProfileSetupViewProps {
@@ -29,11 +30,7 @@ export function ProfileSetupView({
   errorMessage,
 }: ProfileSetupViewProps) {
   const toggleTool = (tool: string) => {
-    const exists = profile.knownTools.includes(tool);
-    const nextTools = exists
-      ? profile.knownTools.filter((t) => t !== tool)
-      : [...profile.knownTools, tool];
-    onChangeProfile({...profile, knownTools: nextTools});
+    onChangeProfile(toggleProfileTool(profile, tool));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
